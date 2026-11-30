@@ -161,85 +161,78 @@ export default function ProjectTimeline({
   };
 
   const generateCertificate = (version: ManuscriptVersion) => {
-    // Initialisation du document A4
     const doc = new jsPDF();
+    const txId =
+      typeof version.blockchain_tx_id === "string" &&
+      /^0x[a-f0-9]{64}$/i.test(version.blockchain_tx_id)
+        ? version.blockchain_tx_id
+        : null;
 
-    // Titre du document
+    const registeredDate = version.created_at
+      ? new Date(version.created_at).toLocaleString("fr-FR")
+      : "Non disponible";
+
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(22);
-    doc.text("CERTIFICAT D'ANTÉRIORITÉ", 105, 30, { align: "center" });
-
-    // Sous-titre / Explication légale
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(10);
-    doc.text(
-      "Ce document atteste de l'existence et de l'intégrité d'une œuvre littéraire",
-      105,
-      40,
-      { align: "center" },
-    );
-    doc.text(
-      "à une date certaine, via un ancrage sur la blockchain publique Polygon.",
-      105,
-      45,
-      { align: "center" },
-    );
-
-    // Ligne de séparation
-    doc.setLineWidth(0.5);
-    doc.line(20, 55, 190, 55);
-
-    // Détails de l'œuvre
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(12);
-    doc.text(`Projet : ${project?.title || "Non renseigné"}`, 20, 70);
-
-    const dateAncrage = new Date(version.created_at).toLocaleString("fr-FR");
-    doc.text(`Date de dépôt : ${dateAncrage}`, 20, 80);
-
-    // Bloc : Empreinte cryptographique
-    doc.setFont("helvetica", "bold");
-    doc.text("Empreinte cryptographique (Hash SHA-256) :", 20, 100);
-    doc.setFont("courier", "normal");
-    doc.setFontSize(10);
-    // On découpe le hash s'il est trop long pour la page
-    const splitHash = doc.splitTextToSize(version.file_hash, 170);
-    doc.text(splitHash, 20, 108);
-
-    // Bloc : Preuve Blockchain
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    doc.text("Identifiant de transaction (Blockchain Polygon) :", 20, 130);
-    doc.setFont("courier", "normal");
-    doc.setFontSize(10);
-
-    if (version.blockchain_tx_id) {
-      doc.text(version.blockchain_tx_id, 20, 138);
-
-      // Lien cliquable dans le PDF vers l'explorateur public
-      const verificationUrl = `https://amoy.polygonscan.com/tx/${version.blockchain_tx_id}`;
-      doc.setTextColor(0, 0, 255); // Texte en bleu
-      doc.text(
-        "-> Cliquer ici pour vérifier la transaction sur l'explorateur public",
-        20,
-        150,
-      );
-      doc.link(20, 146, 170, 5, { url: verificationUrl });
-    } else {
-      doc.setTextColor(255, 0, 0);
-      doc.text("Ancrage en cours de validation...", 20, 138);
-    }
-
-    // Pied de page
-    doc.setTextColor(150, 150, 150);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.text("Certificat généré par Thélyson", 105, 280, {
+    doc.setFontSize(18);
+    doc.text("CERTIFICAT TECHNIQUE - TEST", 105, 25, {
       align: "center",
     });
 
-    // Déclenchement du téléchargement
-    doc.save(`Certificat_${project?.title}_Version.pdf`);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text("Fiche de verification SHA-256 - Orélien", 105, 34, {
+      align: "center",
+    });
+
+    let y = 51;
+
+    const addField = (label: string, value: string) => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text(label, 20, y);
+      y += 6;
+
+      doc.setFont("helvetica", "normal");
+      const lines = doc.splitTextToSize(value, 170);
+      doc.text(lines, 20, y);
+      y += lines.length * 5 + 9;
+    };
+
+    addField("Projet", project?.title || "Non renseigne");
+    addField("Fichier", version.file_name || "Non renseigne");
+    addField("Date d'enregistrement Orélien", registeredDate);
+    addField("Empreinte SHA-256 du document", version.file_hash);
+
+    if (txId) {
+      addField("Reseau", "Polygon Amoy - reseau de test");
+      addField("Reference de transaction", txId);
+      addField(
+        "Statut de la preuve",
+        "Transaction referencee. Confirmation blockchain " +
+          "et contenu de la transaction non verifies par Orélien.",
+      );
+    } else {
+      addField(
+        "Statut de la preuve",
+        "Aucune reference de transaction blockchain " +
+          "enregistree pour cette version.",
+      );
+    }
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    const warning = doc.splitTextToSize(
+      "Ce document est une fiche technique experimentale. " +
+        "Il ne prouve pas la qualite d'auteur, ni la date " +
+        "certaine d'une oeuvre, ni la confirmation d'un " +
+        "ancrage sur un reseau blockchain de production.",
+      170,
+    );
+    doc.text(warning, 20, 253);
+
+    doc.save(
+      `Certificat_test_${safeDownloadName(version.file_name || "document")}.pdf`,
+    );
   };
 
   useEffect(() => {
