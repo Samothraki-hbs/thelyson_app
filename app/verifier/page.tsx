@@ -1,148 +1,288 @@
 "use client";
 
+// Ce composant s'exécute dans le navigateur.
+//
+// Il doit pouvoir :
+// - recevoir un fichier sélectionné par l'utilisateur ;
+// - calculer son empreinte SHA-256 localement ;
+// - afficher le résultat de la vérification.
+//
+// Aucun manuscrit n'est envoyé à notre serveur.
+
 import { useState } from "react";
-import { verifyDocumentHash } from "@/app/actions/verify";
 import Link from "next/link";
 
-// 1. La même fonction de hachage que pour l'upload (elle doit être identique)
+import {
+  verifyDocumentHash,
+  type HashVerification,
+} from "@/app/actions/verify";
+
+// ============================================================
+// 1. CALCULER LE SHA-256 D'UN FICHIER
+// ============================================================
+
 async function calculateSHA256(file: File): Promise<string> {
-  const arrayBuffer = await file.arrayBuffer();
-  const hashBuffer = await crypto.subtle.digest("SHA-256", arrayBuffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  // Lire le contenu du fichier directement en mémoire,
+  // dans le navigateur de l'utilisateur.
+  const buffer = await file.arrayBuffer();
+
+  // Utiliser l'API cryptographique native du navigateur.
+  //
+  // SHA-256 produit une empreinte de 256 bits.
+  // Deux fichiers différents produisent, en pratique,
+  // des empreintes différentes avec une probabilité
+  // de collision extrêmement faible.
+  const hash = await crypto.subtle.digest("SHA-256", buffer);
+
+  // Convertir les octets du résultat en texte hexadécimal.
+  //
+  // Exemple de représentation :
+  // "a3f4..." (64 caractères au total).
+  //
+  // C'est le même format que celui utilisé
+  // par Orélien lors du dépôt du manuscrit.
+  return Array.from(new Uint8Array(hash))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-export default function VerifierPage() {
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [result, setResult] = useState<{
-    status: "idle" | "success" | "error";
-    data?: any;
-  }>({ status: "idle" });
+// ============================================================
+// 2. COMPOSANT PRINCIPAL DE LA PAGE
+// ============================================================
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+export default function VerifierPage() {
+  // Indique si une vérification est en cours.
+  // Cela permet de désactiver le choix du fichier
+  // et d'afficher un message de progression.
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  // Contient le résultat de la dernière vérification.
+  //
+  // null : aucune vérification terminée.
+  // match : empreinte trouvée.
+  // not-found : empreinte inconnue.
+  // error : problème technique.
+  const [result, setResult] = useState<HashVerification | null>(null);
+
+  // ==========================================================
+  // 3. TRAITER UN FICHIER SÉLECTIONNÉ
+  // ==========================================================
+
+  const handleFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    // Récupérer le premier fichier sélectionné.
+    const file = event.target.files?.[0];
+
+    // Ne rien faire si l'utilisateur n'a rien sélectionné.
     if (!file) return;
 
+    // Signaler le démarrage de l'opération.
     setIsVerifying(true);
-    setResult({ status: "idle" });
+
+    // Effacer le résultat précédent.
+    setResult(null);
 
     try {
-      // Étape A : Recalculer l'empreinte localement (Zéro Trust)
+      // ------------------------------------------------------
+      // A. Calculer localement l'empreinte du fichier
+      // ------------------------------------------------------
+
+      // Le document ne quitte pas le navigateur.
       const hash = await calculateSHA256(file);
 
-      // Étape B : Interroger la base de données
+      // ------------------------------------------------------
+      // B. Interroger le serveur Orélien
+      // ------------------------------------------------------
+
+      // Nous envoyons uniquement la chaîne SHA-256.
+      //
+      // Le serveur recherchera cette empreinte dans
+      // la table "versions" de Supabase.
       const verification = await verifyDocumentHash(hash);
 
-      if (verification.success) {
-        setResult({ status: "success", data: verification });
-      } else {
-        setResult({ status: "error" });
-      }
+      // ------------------------------------------------------
+      // C. Enregistrer le résultat pour l'affichage
+      // ------------------------------------------------------
+
+      setResult(verification);
     } catch (error) {
-      console.error(error);
-      setResult({ status: "error" });
+      // Une erreur de lecture du fichier, de calcul
+      // cryptographique ou de communication est possible.
+      //
+      // Nous ne devons pas afficher "aucune correspondance"
+      // lorsqu'une opération technique a simplement échoué.
+      console.error("Vérification indisponible :", error);
+
+      setResult({ kind: "error" });
     } finally {
+      // La vérification est terminée, avec ou sans succès.
       setIsVerifying(false);
+
+      // Réinitialiser le champ pour permettre de sélectionner
+      // à nouveau le même fichier.
+      event.target.value = "";
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
-      <div className="max-w-xl w-full bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Vérification d'authenticité
-          </h1>
-          <p className="text-gray-500">
-            Sélectionnez un manuscrit pour vérifier s'il a été certifié sur la
-            blockchain. Le fichier ne quitte jamais votre ordinateur.
-          </p>
-        </div>
+  // ==========================================================
+  // 4. AFFICHAGE DE LA PAGE
+  // ==========================================================
 
-        {/* Zone de dépôt (Input File stylisé) */}
-        <label className="border-2 border-dashed border-gray-300 bg-gray-50 rounded-xl p-10 flex flex-col items-center justify-center cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-colors mb-8">
-          <span className="text-4xl mb-4">📂</span>
-          <span className="font-medium text-gray-700">
-            Cliquez pour choisir un document
+  return (
+    <main className="min-h-screen bg-gray-50 p-6">
+      <div className="mx-auto mt-16 max-w-xl rounded-2xl border bg-white p-8">
+        {/* ---------------------------------------------------
+            A. Titre et explications
+           --------------------------------------------------- */}
+
+        <h1 className="text-2xl font-bold">
+          Vérification d&apos;empreinte SHA-256
+        </h1>
+
+        <p className="mt-4 text-sm text-gray-600">
+          Sélectionnez un PDF ou DOCX pour rechercher son empreinte dans
+          Orélien. Le document reste sur votre appareil ; seule son empreinte
+          est transmise au serveur.
+        </p>
+
+        {/* ---------------------------------------------------
+            B. Sélection du document
+           --------------------------------------------------- */}
+
+        <label className="mt-8 block cursor-pointer rounded-xl border-2 border-dashed p-6 text-center">
+          <span className="block font-medium">
+            Choisir un document à vérifier
           </span>
-          <span className="text-sm text-gray-400 mt-1">
-            Formats acceptés : .pdf, .docx
-          </span>
+
+          <span className="mt-2 block text-sm text-gray-500">PDF ou DOCX</span>
+
           <input
             type="file"
-            className="hidden"
+            // Le sélecteur propose les formats attendus.
+            // Ce filtre est un confort d'interface,
+            // pas une validation de sécurité serveur.
             accept=".pdf,.docx"
+            // Déclencher le calcul après sélection.
             onChange={handleFileChange}
+            // Éviter deux vérifications simultanées.
             disabled={isVerifying}
+            className="mt-4 block w-full text-sm"
           />
         </label>
 
-        {/* Indicateur de chargement */}
+        {/* ---------------------------------------------------
+            C. Message pendant le calcul
+           --------------------------------------------------- */}
+
         {isVerifying && (
-          <div className="text-center text-blue-600 font-medium animate-pulse mb-6">
-            Analyse cryptographique en cours...
-          </div>
+          <p role="status" className="mt-6 text-sm">
+            Calcul et recherche de l&apos;empreinte...
+          </p>
         )}
 
-        {/* Affichage du résultat : SUCCÈS */}
-        {result.status === "success" && (
-          <div className="bg-green-50 border border-green-200 rounded-xl p-6 text-center animate-fade-in-up">
-            <div className="text-green-500 text-5xl mb-4">✅</div>
-            <h3 className="text-xl font-bold text-green-900 mb-2">
-              Document Authentique
-            </h3>
-            <p className="text-green-700 mb-4">
-              Ce fichier correspond exactement à une empreinte certifiée sur
-              notre plateforme.
+        {/* ---------------------------------------------------
+            D. CAS 1 : correspondance trouvée
+           --------------------------------------------------- */}
+
+        {result?.kind === "match" && (
+          <section
+            role="status"
+            className="mt-6 rounded-xl border border-green-200 p-5"
+          >
+            <h2 className="font-semibold">Correspondance SHA-256 trouvée</h2>
+
+            {/* Nous confirmons une égalité d'empreintes,
+                et non la qualité d'auteur ou une preuve
+                blockchain juridiquement définitive. */}
+
+            <p className="mt-2 text-sm">
+              Une version enregistrée chez Orélien possède exactement la même
+              empreinte que ce fichier. Cela ne démontre ni sa paternité ni une
+              certification blockchain définitive.
             </p>
-            <div className="bg-white rounded-lg p-4 text-left border border-green-100 space-y-2">
-              <p className="text-sm text-gray-600 flex justify-between border-b pb-2">
-                <span>Date d'ancrage :</span>
-                <strong className="text-gray-900">
-                  {new Date(result.data.date).toLocaleString("fr-FR")}
-                </strong>
+
+            {/* Date de création de la version dans Supabase.
+                Il ne s'agit pas de l'heure d'une éventuelle
+                confirmation de transaction blockchain. */}
+
+            {result.registeredAt && (
+              <p className="mt-3 text-sm">
+                Date d&apos;enregistrement dans Orélien :{" "}
+                {new Date(result.registeredAt).toLocaleString("fr-FR")}
               </p>
-              <div className="pt-2">
-                <span className="text-sm text-gray-600 block mb-1">
-                  Preuve Blockchain :
-                </span>
+            )}
+
+            {/* Si une référence blockchain existe,
+                afficher un lien vers PolygonScan.
+                Nous indiquons clairement qu'Amoy
+                est un réseau de test. */}
+
+            {result.txId ? (
+              <div className="mt-4 text-sm">
+                <p>
+                  Transaction référencée sur Polygon Amoy (réseau de test). Sa
+                  confirmation et son contenu ne sont pas vérifiés ici.
+                </p>
+
                 <a
-                  href={`https://amoy.polygonscan.com/tx/${result.data.txId}`}
+                  href={`https://amoy.polygonscan.com/tx/${result.txId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs font-mono text-blue-600 hover:underline break-all block"
+                  className="mt-2 block break-all text-blue-700 underline"
                 >
-                  {result.data.txId} ↗
+                  Consulter la transaction de test
                 </a>
               </div>
-            </div>
-          </div>
+            ) : (
+              // Une version peut être enregistrée dans
+              // Supabase sans posséder de transaction.
+              // Le dépôt chiffré et l'ancrage sont
+              // deux opérations indépendantes.
+
+              <p className="mt-4 text-sm text-amber-700">
+                Aucune référence de transaction blockchain n&apos;est
+                enregistrée pour cette version.
+              </p>
+            )}
+          </section>
         )}
 
-        {/* Affichage du résultat : ERREUR */}
-        {result.status === "error" && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center animate-fade-in-up">
-            <div className="text-red-500 text-5xl mb-4">❌</div>
-            <h3 className="text-xl font-bold text-red-900 mb-2">
-              Aucune correspondance
-            </h3>
-            <p className="text-red-700">
-              L'empreinte de ce fichier est inconnue. Soit ce document n'a
-              jamais été certifié, soit il a été modifié depuis son
-              enregistrement (même un simple espace).
-            </p>
-          </div>
-        )}
+        {/* ---------------------------------------------------
+            E. CAS 2 : aucune empreinte identique trouvée
+           --------------------------------------------------- */}
 
-        <div className="mt-8 text-center border-t pt-6">
-          <Link
-            href="/"
-            className="text-sm text-gray-500 hover:text-gray-800 transition-colors"
+        {result?.kind === "not-found" && (
+          <p
+            role="status"
+            className="mt-6 rounded-xl border border-gray-200 p-5 text-sm"
           >
-            ← Retour à l'accueil
-          </Link>
-        </div>
+            Aucune correspondance trouvée dans Orélien. Cela ne prouve pas que
+            le document est faux ou qu&apos;il n&apos;existe pas ailleurs.
+          </p>
+        )}
+
+        {/* ---------------------------------------------------
+            F. CAS 3 : vérification techniquement impossible
+           --------------------------------------------------- */}
+
+        {result?.kind === "error" && (
+          <p
+            role="alert"
+            className="mt-6 rounded-xl border border-red-200 p-5 text-sm"
+          >
+            Vérification indisponible pour le moment. Veuillez réessayer.
+          </p>
+        )}
+
+        {/* ---------------------------------------------------
+            G. Retour vers l'accueil
+           --------------------------------------------------- */}
+
+        <Link href="/" className="mt-8 block text-sm text-gray-600 underline">
+          Retour à l&apos;accueil
+        </Link>
       </div>
-    </div>
+    </main>
   );
 }
