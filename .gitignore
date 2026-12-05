@@ -40,4 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Dépendances et fichiers générés du complément Word
+/word-addin/node_modules/
+/word-addin/dist/
+
 certificates
