@@ -96,7 +96,7 @@ module.exports = async (env, options) => {
     },
     plugins: [
       new webpack.DefinePlugin({
-        _THELYSON_API_BASE_URL_: JSON.stringify(apiBaseUrl),
+        __THELYSON_API_BASE_URL__: JSON.stringify(apiBaseUrl),
       }),
       new HtmlWebpackPlugin({
         filename: "taskpane.html",
