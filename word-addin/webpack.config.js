@@ -123,19 +123,17 @@ module.exports = async (env, options) => {
 
               return (
                 manifest
-                  // Remplacer les adresses locales du complément Word.
+                  // En Production, les ressources Word sont hébergées
+                  // sur word.orelien.fr au lieu de localhost:3000.
                   .split(urlDev)
                   .join(urlProd)
 
-                  // Remplacer l'adresse d'assistance Contoso
-                  // par l'accueil de Thélyson Web (temporairement).
-                  .replace("https://www.contoso.com/help", `${apiBaseUrl}/`)
-
-                  // Autoriser le domaine du site Thélyson
-                  // dans le manifeste Office.
+                  // Utiliser un identifiant Office distinct pour
+                  // éviter les conflits avec le complément local.
+                  // Cet identifiant doit rester stable entre les déploiements.
                   .replace(
-                    "<AppDomain>https://www.contoso.com</AppDomain>",
-                    `<AppDomain>${apiBaseUrl}</AppDomain>`
+                    "<Id>b71f9f6b-7f9e-47a1-bd83-1b713742a0bb</Id>",
+                    "<Id>5a2ed199-162c-4efe-b736-8f2194df9faa</Id>"
                   )
               );
             },

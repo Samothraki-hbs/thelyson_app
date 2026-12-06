@@ -1,5 +1,5 @@
 /**
- * Thélyson — Complément Microsoft Word
+ * Orélien — Complément Microsoft Word
  *
  * Première fonctionnalité :
  * lire localement le document Word ouvert.
@@ -9,7 +9,7 @@
 
 const MAX_DOCUMENT_SIZE = 20 * 1024 * 1024;
 
-// Adresse de l'API Thélyson.
+// Adresse de l'API Orélien.
 // Elle sera rendue configurable pour le déploiement.
 // Valeur injectée par Webpack au moment de la compilation.
 declare const __THELYSON_API_BASE_URL__: string;
@@ -201,7 +201,7 @@ async function preparerManuscritWord(
   // 7. Protéger la clé AES avec RSA-OAEP.
   const wrappedKey = await crypto.subtle.wrapKey("raw", aesKey, publicKey, "RSA-OAEP");
 
-  // 8. Encoder les métadonnées dans le format Thélyson.
+  // 8. Encoder les métadonnées dans le format Orélien.
   const ivBase64 = btoa(String.fromCharCode(...new Uint8Array(iv)));
 
   const wrappedKeyBase64 = btoa(String.fromCharCode(...new Uint8Array(wrappedKey)));
@@ -275,7 +275,7 @@ Office.onReady((info) => {
 
   const notice = document.getElementById("status");
 
-  // Afficher l'interface Thélyson.
+  // Afficher l'interface Orélien.
   if (loadingMessage) {
     loadingMessage.style.display = "none";
   }
@@ -352,7 +352,7 @@ Office.onReady((info) => {
   const CLERK_TOKEN_URL = `${THELYSON_API_BASE_URL}/api/word/oauth/token`;
 
   // Remplacer uniquement par le Client ID PUBLIC
-  // de l'application OAuth Thélyson Word.
+  // de l'application OAuth Orélien Word.
   const WORD_CLIENT_ID = "WcSO4hx6OmXFZKTT";
 
   const connectButton = document.getElementById("word-connect") as HTMLButtonElement | null;
@@ -430,7 +430,7 @@ Office.onReady((info) => {
             ["wrapKey"]
           );
 
-          // Vérifier la longueur de clé utilisée par Thélyson.
+          // Vérifier la longueur de clé utilisée par Orélien.
           const algorithm = publicKey.algorithm as RsaHashedKeyAlgorithm;
 
           if (algorithm.modulusLength !== 3072) {
@@ -480,7 +480,7 @@ Office.onReady((info) => {
         const label = document.createElement("label");
 
         label.htmlFor = "word-project-select";
-        label.textContent = "Choisir un projet Thélyson";
+        label.textContent = "Choisir un projet Orélien";
         label.style.display = "block";
         label.style.fontSize = "13px";
         label.style.fontWeight = "600";
@@ -586,7 +586,7 @@ Office.onReady((info) => {
             }
 
             // Vérifier que la clé publique du collaborateur
-            // est compatible avec le chiffrement Thélyson.
+            // est compatible avec le chiffrement Orélien.
             const jwk = sharing.recipientPublicKeyJwk;
 
             if (jwk.kty !== "RSA" || typeof jwk.n !== "string" || jwk.e !== "AQAB") {
@@ -707,7 +707,7 @@ Office.onReady((info) => {
 
     connectButton.addEventListener("click", async () => {
       if (accessToken) {
-        showAuthStatus("Votre compte Thélyson est connecté.");
+        showAuthStatus("Votre compte Orélien est connecté.");
         return;
       }
 
@@ -783,7 +783,7 @@ Office.onReady((info) => {
 
         connectButton.textContent = "Compte connecté";
 
-        showAuthStatus("Connexion à Thélyson réussie. Chargement des projets...");
+        showAuthStatus("Connexion à Orélien réussie. Chargement des projets...");
 
         try {
           await chargerProjetsWord(accessToken);
@@ -797,7 +797,7 @@ Office.onReady((info) => {
 
         // Aucun jeton n'est affiché dans la console.
       } catch (error) {
-        showAuthStatus(error instanceof Error ? error.message : "Erreur de connexion à Thélyson.");
+        showAuthStatus(error instanceof Error ? error.message : "Erreur de connexion à Orélien.");
 
         console.error("Connexion Word / Clerk : échec");
       } finally {
@@ -829,7 +829,7 @@ Office.onReady((info) => {
 
     if (!token) {
       if (notice) {
-        notice.textContent = "Connectez-vous d'abord à votre compte Thélyson.";
+        notice.textContent = "Connectez-vous d'abord à votre compte Orélien.";
       }
       return;
     }
@@ -860,7 +860,7 @@ Office.onReady((info) => {
 
     if (modeExistant && !projectId) {
       if (notice) {
-        notice.textContent = "Sélectionnez d'abord un projet Thélyson.";
+        notice.textContent = "Sélectionnez d'abord un projet Orélien.";
       }
       return;
     }
@@ -893,7 +893,7 @@ Office.onReady((info) => {
       // 1. Lire le document Word ouvert.
       const documentBytes = await readWordDocument();
 
-      // Création automatique d'un nouveau projet Thélyson.
+      // Création automatique d'un nouveau projet Orélien.
       // Un projet existant n'est jamais recréé.
       if (!modeExistant) {
         if (projetCreeDansWord && projetCreeDansWord.titre === titreNouveauProjet) {
@@ -904,13 +904,13 @@ Office.onReady((info) => {
             throw new Error(
               "Une précédente création de ce projet " +
                 "n'a pas pu être confirmée. Vérifiez d'abord " +
-                "vos projets dans Thélyson Web, puis sélectionnez " +
+                "vos projets dans Orélien Web, puis sélectionnez " +
                 "le projet existant avant de reprendre."
             );
           }
 
           if (notice) {
-            notice.textContent = "Création du projet Thélyson...";
+            notice.textContent = "Création du projet Orélien...";
           }
 
           // Marquer la création comme incertaine tant que
@@ -958,7 +958,7 @@ Office.onReady((info) => {
             throw new Error(
               "Le serveur n'a pas confirmé l'identifiant " +
                 "du nouveau projet. Vérifiez son existence " +
-                "dans Thélyson Web avant de recommencer."
+                "dans Orélien Web avant de recommencer."
             );
           }
 
@@ -1086,7 +1086,7 @@ Office.onReady((info) => {
       }
 
       if (notice) {
-        notice.textContent = "Envoi du manuscrit chiffré vers Thélyson...";
+        notice.textContent = "Envoi du manuscrit chiffré vers Orélien...";
       }
 
       // 5. Appeler l'API Word authentifiée.
@@ -1132,13 +1132,13 @@ Office.onReady((info) => {
       if (result.sharingStatus === "unconfirmed") {
         if (notice) {
           notice.textContent =
-            "Manuscrit chiffré enregistré dans Thélyson. " +
+            "Manuscrit chiffré enregistré dans Orélien. " +
             "Version : " +
             result.versionId +
             ". ATTENTION : l'accès du collaborateur " +
             "n'est pas confirmé. " +
             "Ne redéposez pas le manuscrit. " +
-            "Vérifiez d'abord cette version dans Thélyson Web.";
+            "Vérifiez d'abord cette version dans Orélien Web.";
         }
 
         return;
@@ -1147,7 +1147,7 @@ Office.onReady((info) => {
       // 6. Afficher le résultat réel du dépôt et de la blockchain.
       if (notice) {
         const versionMessage =
-          "Manuscrit chiffré enregistré dans Thélyson. " + "Version : " + result.versionId + ". ";
+          "Manuscrit chiffré enregistré dans Orélien. " + "Version : " + result.versionId + ". ";
 
         if (
           result.blockchainStatus === "submitted" &&
@@ -1175,11 +1175,11 @@ Office.onReady((info) => {
         notice.textContent =
           message +
           " Si la demande de dépôt a déjà été envoyée, " +
-          "vérifiez d'abord votre projet sur Thélyson Web " +
+          "vérifiez d'abord votre projet sur Orélien Web " +
           "avant de recommencer.";
       }
 
-      console.error("Thélyson Word : échec du dépôt chiffré", message);
+      console.error("Orélien Word : échec du dépôt chiffré", message);
     } finally {
       button.disabled = false;
       button.textContent = "Déposer le manuscrit chiffré (test)";
