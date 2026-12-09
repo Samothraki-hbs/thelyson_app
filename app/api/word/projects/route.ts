@@ -3,11 +3,23 @@ import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 
-const WORD_ORIGIN = "https://localhost:3000";
+/**
+ * Origine autorisée du complément Word.
+ *
+ * En Production, les requêtes viennent de Vercel Word.
+ * En Development, elles viennent du serveur Webpack local.
+ */
+const isProduction = process.env.NODE_ENV === "production";
+
+const WORD_ORIGIN = isProduction
+  ? "https://word.orelien.fr"
+  : "https://localhost:3000";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": WORD_ORIGIN,
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": isProduction
+    ? "GET, OPTIONS"
+    : "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Cache-Control": "no-store",
   Vary: "Origin",
@@ -21,11 +33,11 @@ function json(data: object, status: number) {
 }
 
 // Autoriser les requêtes du complément Word.
+
+// Vérification préalable des requêtes provenant de Word.
+// Une origine inconnue est systématiquement refusée.
 export async function OPTIONS(request: Request) {
-  if (
-    process.env.NODE_ENV !== "development" ||
-    request.headers.get("origin") !== WORD_ORIGIN
-  ) {
+  if (request.headers.get("origin") !== WORD_ORIGIN) {
     return new Response(null, { status: 403 });
   }
 
@@ -37,10 +49,18 @@ export async function OPTIONS(request: Request) {
 
 // Récupérer les projets accessibles à l'utilisateur connecté.
 export async function GET(request: Request) {
-  // Cette version fonctionne uniquement en développement.
-  if (process.env.NODE_ENV !== "development") {
-    return json({ error: "Route indisponible." }, 404);
+  if (request.headers.get("origin") !== WORD_ORIGIN) {
+    return json({ error: "Origine non autorisée." }, 403);
   }
+
+  // 2. Exiger explicitement un jeton OAuth.
+  if (!request.headers.get("authorization")?.startsWith("Bearer ")) {
+    return json({ error: "Jeton OAuth manquant." }, 401);
+  }
+
+  // Conserver tout le reste du code existant :
+  // vérification Clerk, Client ID, scopes, rôle
+  // utilisateur et autorisations Supabase.
 
   if (request.headers.get("origin") !== WORD_ORIGIN) {
     return json({ error: "Origine non autorisée." }, 403);

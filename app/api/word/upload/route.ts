@@ -24,6 +24,12 @@ function json(data: unknown, status: number) {
 }
 
 export async function OPTIONS(request: Request) {
+  // Tant que le dépôt Word Production n'a pas été
+  // validé, aucune requête de cette route n'est autorisée.
+  if (process.env.NODE_ENV !== "development") {
+    return new Response(null, { status: 404 });
+  }
+
   const origin = request.headers.get("origin");
 
   if (origin && origin !== WORD_ORIGIN) {
@@ -36,6 +42,12 @@ export async function OPTIONS(request: Request) {
   });
 }
 export async function GET(request: Request) {
+  // Tant que le dépôt Word Production n'a pas été
+  // validé, aucune requête de cette route n'est autorisée.
+  if (process.env.NODE_ENV !== "development") {
+    return new Response(null, { status: 404 });
+  }
+
   // 1. Vérifier l'origine du complément Word.
   const origin = request.headers.get("origin");
 
@@ -183,6 +195,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  // Tant que le dépôt Word Production n'a pas été
+  // validé, aucune requête de cette route n'est autorisée.
+  if (process.env.NODE_ENV !== "development") {
+    return new Response(null, { status: 404 });
+  }
+
   // 1. Vérifier l'origine du complément Word.
   const origin = request.headers.get("origin");
 
