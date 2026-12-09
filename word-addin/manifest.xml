@@ -4,7 +4,7 @@
   <Version>1.0.1.0</Version>
   <ProviderName>Orélien</ProviderName>
   <DefaultLocale>fr-FR</DefaultLocale>
-  <DisplayName DefaultValue="Thélyson"/>
+  <DisplayName DefaultValue="Orélien"/>
   <Description DefaultValue="A template to get started."/>
   <IconUrl DefaultValue="https://localhost:3000/assets/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/icon-64.png"/>

@@ -1,12 +1,28 @@
-const CLERK_TOKEN_URL =
+/**
+ * Orélien Word — OAuth Device Token
+ *
+ * Cette route transmet à Clerk le code appareil.
+ * Clerk délivre le jeton uniquement après
+ * l'autorisation de l'utilisateur.
+ */
+
+export const runtime = "nodejs";
+
+const production = process.env.NODE_ENV === "production";
+
+const WORD_ORIGIN = production
+  ? "https://word.orelien.fr"
+  : "https://localhost:3000";
+
+// Préserver l'environnement Development.
+const LOCAL_CLERK_TOKEN_URL =
   "https://divine-fowl-6579.clerk.accounts.dev/oauth/token";
 
-const WORD_ORIGIN = "https://localhost:3000";
+const CLERK_TOKEN_URL = production
+  ? process.env.THELYSON_WORD_CLERK_TOKEN_URL
+  : process.env.THELYSON_WORD_CLERK_TOKEN_URL || LOCAL_CLERK_TOKEN_URL;
 
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
-
-// Cette passerelle est réservée au développement local.
-export const runtime = "nodejs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": WORD_ORIGIN,
@@ -16,11 +32,40 @@ const corsHeaders = {
   Vary: "Origin",
 };
 
+function json(data: object, status: number) {
+  return Response.json(data, {
+    status,
+    headers: corsHeaders,
+  });
+}
+
+// Valider l'URL du serveur OAuth.
+function verifiedEndpoint(): string | null {
+  if (!CLERK_TOKEN_URL) return null;
+
+  try {
+    const url = new URL(CLERK_TOKEN_URL);
+
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.pathname !== "/oauth/token" ||
+      url.search ||
+      url.hash ||
+      (production && url.hostname.endsWith(".clerk.accounts.dev"))
+    ) {
+      return null;
+    }
+
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 export async function OPTIONS(request: Request) {
-  if (
-    process.env.NODE_ENV !== "development" ||
-    request.headers.get("origin") !== WORD_ORIGIN
-  ) {
+  if (request.headers.get("origin") !== WORD_ORIGIN) {
     return new Response(null, { status: 403 });
   }
 
@@ -31,51 +76,54 @@ export async function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (process.env.NODE_ENV !== "development") {
-    return Response.json({ error: "Route indisponible." }, { status: 404 });
-  }
-
+  // 1. Vérifier l'origine Word.
   if (request.headers.get("origin") !== WORD_ORIGIN) {
-    return Response.json({ error: "Origine non autorisée." }, { status: 403 });
+    return new Response(null, { status: 403 });
   }
 
   const clientId = process.env.THELYSON_WORD_OAUTH_CLIENT_ID;
+  const endpoint = verifiedEndpoint();
 
-  if (!clientId) {
-    return Response.json(
-      { error: "Client ID OAuth non configuré." },
-      { status: 500, headers: corsHeaders },
-    );
+  if (!clientId || !endpoint) {
+    return json({ error: "Configuration OAuth Word indisponible." }, 503);
+  }
+
+  // 2. Vérifier le format attendu par OAuth.
+  if (
+    !request.headers
+      .get("content-type")
+      ?.toLowerCase()
+      .startsWith("application/x-www-form-urlencoded")
+  ) {
+    return json({ error: "Format de requête invalide." }, 415);
   }
 
   try {
-    const requestBody = await request.text();
+    const rawBody = await request.text();
 
-    if (requestBody.length > 4096) {
-      return Response.json(
-        { error: "Requête trop volumineuse." },
-        { status: 413, headers: corsHeaders },
-      );
+    if (rawBody.length > 4096) {
+      return json({ error: "Requête trop volumineuse." }, 413);
     }
 
-    const params = new URLSearchParams(requestBody);
+    const params = new URLSearchParams(rawBody);
 
-    const deviceCode = params.get("device_code");
-    const grantType = params.get("grant_type");
     const requestedClientId = params.get("client_id");
+    const grantType = params.get("grant_type");
+    const deviceCode = params.get("device_code");
 
+    // 3. Le code et le Client ID doivent être valides.
     if (
-      !deviceCode ||
+      requestedClientId !== clientId ||
       grantType !== DEVICE_GRANT ||
-      requestedClientId !== clientId
+      !deviceCode
     ) {
-      return Response.json(
-        { error: "Paramètres OAuth invalides." },
-        { status: 400, headers: corsHeaders },
-      );
+      return json({ error: "Paramètres OAuth invalides." }, 400);
     }
 
-    const clerkResponse = await fetch(CLERK_TOKEN_URL, {
+    // 4. Interroger Clerk.
+    // Ne jamais afficher le deviceCode ni le jeton
+    // d'accès dans les logs.
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
@@ -88,19 +136,17 @@ export async function POST(request: Request) {
       cache: "no-store",
     });
 
-    const responseBody = await clerkResponse.text();
-
-    return new Response(responseBody, {
-      status: clerkResponse.status,
+    // Les erreurs authorization_pending,
+    // slow_down et expired_token sont
+    // transmises à Word pour traitement.
+    return new Response(await response.text(), {
+      status: response.status,
       headers: {
         ...corsHeaders,
         "Content-Type": "application/json",
       },
     });
   } catch {
-    return Response.json(
-      { error: "Impossible de contacter Clerk." },
-      { status: 502, headers: corsHeaders },
-    );
+    return json({ error: "Impossible de contacter Clerk." }, 502);
   }
 }

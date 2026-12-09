@@ -1,56 +1,127 @@
-const CLERK_DEVICE_URL =
-  "https://divine-fowl-6579.clerk.accounts.dev/oauth/device_authorization";
+/**
+ * Orélien Word — OAuth Device Authorization
+ *
+ * Cette route demande un code appareil à Clerk.
+ * Elle ne délivre aucun jeton sans autorisation
+ * ultérieure de l'utilisateur.
+ */
 
-const WORD_ORIGIN = "https://localhost:3000";
-
-// Route temporaire réservée au développement.
-// Elle sera sécurisée davantage avant publication.
 export const runtime = "nodejs";
 
-function headers() {
-  return {
-    "Access-Control-Allow-Origin": WORD_ORIGIN,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    Vary: "Origin",
-    "Cache-Control": "no-store",
-  };
+// Deux origines strictement distinctes.
+const production = process.env.NODE_ENV === "production";
+
+const WORD_ORIGIN = production
+  ? "https://word.orelien.fr"
+  : "https://localhost:3000";
+
+// Conserver le fonctionnement local existant.
+// En Production, l'URL doit venir de Vercel.
+const LOCAL_CLERK_DEVICE_URL =
+  "https://divine-fowl-6579.clerk.accounts.dev/oauth/device_authorization";
+
+const CLERK_DEVICE_URL = production
+  ? process.env.THELYSON_WORD_CLERK_DEVICE_URL
+  : process.env.THELYSON_WORD_CLERK_DEVICE_URL || LOCAL_CLERK_DEVICE_URL;
+
+// Autoriser uniquement le complément Word prévu.
+const corsHeaders = {
+  "Access-Control-Allow-Origin": WORD_ORIGIN,
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Cache-Control": "no-store",
+  Vary: "Origin",
+};
+
+function json(data: object, status: number) {
+  return Response.json(data, {
+    status,
+    headers: corsHeaders,
+  });
 }
 
+// Vérifier que l'URL Clerk est sûre et correcte.
+function verifiedEndpoint(): string | null {
+  if (!CLERK_DEVICE_URL) return null;
+
+  try {
+    const url = new URL(CLERK_DEVICE_URL);
+
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.pathname !== "/oauth/device_authorization" ||
+      url.search ||
+      url.hash ||
+      // Ne jamais utiliser Clerk Development
+      // depuis notre serveur Production.
+      (production && url.hostname.endsWith(".clerk.accounts.dev"))
+    ) {
+      return null;
+    }
+
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+// Répondre aux requêtes CORS préliminaires.
 export async function OPTIONS(request: Request) {
-  if (
-    process.env.NODE_ENV !== "development" ||
-    request.headers.get("origin") !== WORD_ORIGIN
-  ) {
+  if (request.headers.get("origin") !== WORD_ORIGIN) {
     return new Response(null, { status: 403 });
   }
 
   return new Response(null, {
     status: 204,
-    headers: headers(),
+    headers: corsHeaders,
   });
 }
 
 export async function POST(request: Request) {
-  if (process.env.NODE_ENV !== "development") {
-    return Response.json({ error: "Route indisponible." }, { status: 404 });
-  }
-
+  // 1. Refuser toute origine inattendue.
   if (request.headers.get("origin") !== WORD_ORIGIN) {
-    return Response.json({ error: "Origine non autorisée." }, { status: 403 });
+    return new Response(null, { status: 403 });
   }
 
+  // 2. Exiger une configuration OAuth explicite.
   const clientId = process.env.THELYSON_WORD_OAUTH_CLIENT_ID;
+  const endpoint = verifiedEndpoint();
 
-  if (!clientId) {
-    return Response.json(
-      { error: "Client ID OAuth non configuré." },
-      { status: 500, headers: headers() },
-    );
+  if (!clientId || !endpoint) {
+    return json({ error: "Configuration OAuth Word indisponible." }, 503);
+  }
+
+  // 3. Limiter le format et la taille de la requête.
+  if (
+    !request.headers
+      .get("content-type")
+      ?.toLowerCase()
+      .startsWith("application/x-www-form-urlencoded")
+  ) {
+    return json({ error: "Format de requête invalide." }, 415);
   }
 
   try {
-    const response = await fetch(CLERK_DEVICE_URL, {
+    const rawBody = await request.text();
+
+    if (rawBody.length > 4096) {
+      return json({ error: "Requête trop volumineuse." }, 413);
+    }
+
+    const params = new URLSearchParams(rawBody);
+
+    // Refuser tout autre Client ID ou scope.
+    if (
+      params.get("client_id") !== clientId ||
+      params.get("scope") !== "openid profile"
+    ) {
+      return json({ error: "Application OAuth ou scopes invalides." }, 400);
+    }
+
+    // 4. Demander le code à Clerk.
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
@@ -62,19 +133,15 @@ export async function POST(request: Request) {
       cache: "no-store",
     });
 
-    const body = await response.text();
-
-    return new Response(body, {
+    // Transmettre les informations sans les journaliser.
+    return new Response(await response.text(), {
       status: response.status,
       headers: {
-        ...headers(),
+        ...corsHeaders,
         "Content-Type": "application/json",
       },
     });
   } catch {
-    return Response.json(
-      { error: "Clerk est temporairement inaccessible." },
-      { status: 502, headers: headers() },
-    );
+    return json({ error: "Impossible de contacter Clerk." }, 502);
   }
 }
