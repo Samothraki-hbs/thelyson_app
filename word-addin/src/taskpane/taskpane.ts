@@ -13,8 +13,10 @@ const MAX_DOCUMENT_SIZE = 20 * 1024 * 1024;
 // Elle sera rendue configurable pour le déploiement.
 // Valeur injectée par Webpack au moment de la compilation.
 declare const __THELYSON_API_BASE_URL__: string;
+declare const __THELYSON_WORD_OAUTH_CLIENT_ID__: string;
 
 const THELYSON_API_BASE_URL = __THELYSON_API_BASE_URL__;
+
 // Récupérer le nom du document, s'il est disponible.
 function getDocumentName(): string {
   const url = Office.context.document.url;
@@ -351,9 +353,9 @@ Office.onReady((info) => {
 
   const CLERK_TOKEN_URL = `${THELYSON_API_BASE_URL}/api/word/oauth/token`;
 
-  // Remplacer uniquement par le Client ID PUBLIC
-  // de l'application OAuth Orélien Word.
-  const WORD_CLIENT_ID = "WcSO4hx6OmXFZKTT";
+  // Client ID injecté par Webpack lors de la compilation.
+  // Il correspond au client OAuth Development ou Production.
+  const WORD_CLIENT_ID = __THELYSON_WORD_OAUTH_CLIENT_ID__;
 
   const connectButton = document.getElementById("word-connect") as HTMLButtonElement | null;
 

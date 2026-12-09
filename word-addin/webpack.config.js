@@ -58,6 +58,20 @@ module.exports = async (env, options) => {
     );
   }
 
+  // Identifiant public de l'application OAuth Clerk Word.
+  // Development : client Clerk Development.
+  // Production  : client Clerk Production.
+  const wordOAuthClientId = process.env.THELYSON_WORD_OAUTH_CLIENT_ID?.trim();
+
+  // Refuser de compiler avec un identifiant manquant.
+  // Aucun identifiant Development ne doit être utilisé
+  // par défaut dans un build Production.
+  if (!wordOAuthClientId) {
+    throw new Error(
+      "THELYSON_WORD_OAUTH_CLIENT_ID doit être configuré " + "pour compiler le complément Word."
+    );
+  }
+
   const config = {
     devtool: "source-map",
     entry: {
@@ -96,8 +110,14 @@ module.exports = async (env, options) => {
     },
     plugins: [
       new webpack.DefinePlugin({
+        // URL de l'API Next.js.
         __THELYSON_API_BASE_URL__: JSON.stringify(apiBaseUrl),
+
+        // Client ID OAuth Clerk du complément Word.
+        // La valeur dépend de l'environnement du build.
+        __THELYSON_WORD_OAUTH_CLIENT_ID__: JSON.stringify(wordOAuthClientId),
       }),
+
       new HtmlWebpackPlugin({
         filename: "taskpane.html",
         template: "./src/taskpane/taskpane.html",
