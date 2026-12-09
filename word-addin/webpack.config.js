@@ -4,6 +4,7 @@ const devCerts = require("office-addin-dev-certs");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const webpack = require("webpack");
+const path = require("node:path");
 
 const urlDev = "https://localhost:3000/";
 
@@ -18,6 +19,25 @@ async function getHttpsOptions() {
 
 module.exports = async (env, options) => {
   const dev = options.mode === "development";
+
+  // Charger les variables propres au complément Word
+  // uniquement pendant le développement local.
+  //
+  // Le fichier .env.local est enregistré sur l'ordinateur
+  // du développeur et n'est pas envoyé sur GitHub.
+  //
+  // En Production, cette étape est ignorée :
+  // Vercel fournit lui-même les variables d'environnement.
+
+  if (dev) {
+    require("dotenv").config({
+      path: path.join(__dirname, ".env.local"),
+
+      // Le fichier local est prioritaire sur les anciennes
+      // variables conservées dans le terminal PowerShell.
+      override: true,
+    });
+  }
 
   // En production, refuser un manifeste sans adresse HTTPS valide.
   // Le développement local conserve son manifeste localhost.
