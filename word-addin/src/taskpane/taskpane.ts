@@ -448,192 +448,93 @@ Office.onReady((info) => {
         }
       }
 
-      // Retrouver la section « Utiliser un projet existant ».
-      const existingSection = document.getElementById("existing-project-section");
+      // -------------------------------------------
+      // Jalon 5.4.B — Sélection des projets existants
+      // -------------------------------------------
 
-      if (!existingSection) {
-        throw new Error("La section des projets existants est introuvable.");
+      // Récupérer les éléments du sélecteur HTML.
+      const projectSelect = document.getElementById(
+        "word-project-select"
+      ) as HTMLSelectElement | null;
+
+      const projectsMessage = document.getElementById("word-projects-message");
+
+      const selectionZone = document.getElementById("word-projects-selection");
+
+      const selectionStatus = document.getElementById("word-project-selection-status");
+
+      if (!projectSelect || !projectsMessage || !selectionZone || !selectionStatus) {
+        throw new Error("Interface de sélection des projets indisponible.");
       }
 
-      // Créer une zone de sélection, sans modifier le HTML existant.
-      let selectionZone = document.getElementById("word-projects-selection");
+      // Vider toute ancienne sélection.
+      // Aucun projet n'est présélectionné automatiquement.
+      projectSelect.replaceChildren();
 
-      if (!selectionZone) {
-        selectionZone = document.createElement("div");
-        selectionZone.id = "word-projects-selection";
-        selectionZone.style.marginTop = "16px";
-        existingSection.appendChild(selectionZone);
-      }
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Sélectionner un projet";
+      projectSelect.appendChild(placeholder);
 
-      // Éviter de dupliquer la liste lors d'une nouvelle connexion.
-      selectionZone.replaceChildren();
-
-      if (projects.length === 0) {
-        const emptyMessage = document.createElement("p");
-
-        emptyMessage.textContent = "Aucun projet existant. Vous pouvez créer un nouveau projet.";
-
-        emptyMessage.style.fontSize = "13px";
-        emptyMessage.style.color = "#71717a";
-
-        selectionZone.appendChild(emptyMessage);
-      } else {
-        // Libellé du sélecteur.
-        const label = document.createElement("label");
-
-        label.htmlFor = "word-project-select";
-        label.textContent = "Choisir un projet Orélien";
-        label.style.display = "block";
-        label.style.fontSize = "13px";
-        label.style.fontWeight = "600";
-        label.style.marginBottom = "8px";
-
-        // Liste déroulante.
-        const select = document.createElement("select");
-
-        select.id = "word-project-select";
-        select.style.width = "100%";
-        select.style.padding = "10px";
-        select.style.border = "1px solid #d4d4d8";
-        select.style.borderRadius = "8px";
-        select.style.backgroundColor = "#ffffff";
-        select.style.fontSize = "14px";
-
-        const placeholder = document.createElement("option");
-
-        placeholder.value = "";
-        placeholder.textContent = "Sélectionner un projet";
-
-        select.appendChild(placeholder);
-
-        // Ajouter les projets réellement accessibles à l'utilisateur.
-        for (const project of projects) {
-          const option = document.createElement("option");
-
-          option.value = project.id;
-          option.textContent = project.title;
-
-          select.appendChild(option);
+      // Alimenter le sélecteur avec les projets reçus
+      // depuis notre API Word authentifiée.
+      for (const project of projects) {
+        if (typeof project.id !== "string" || typeof project.title !== "string") {
+          continue;
         }
 
-        selectionZone.append(label, select);
+        const option = document.createElement("option");
 
-        // Vérifier les conditions de partage lorsque
-        // l'utilisateur sélectionne un projet existant.
-        let verificationNumero = 0;
+        option.value = project.id;
+        option.textContent = project.title;
 
-        select.addEventListener("change", async () => {
-          const selectedProjectId = select.value;
-          const currentVerification = ++verificationNumero;
-
-          if (!selectedProjectId) {
-            showAuthStatus("Compte connecté. Sélectionnez un projet.");
-            return;
-          }
-
-          showAuthStatus("Vérification des droits de partage du projet...");
-
-          try {
-            const response = await fetch(
-              `${THELYSON_API_BASE_URL}/api/word/upload?projectId=` +
-                encodeURIComponent(selectedProjectId),
-              {
-                method: "GET",
-                headers: {
-                  Authorization: `Bearer ${accessToken}`,
-                },
-                cache: "no-store",
-              }
-            );
-
-            const sharing = (await response.json()) as {
-              kind?:
-                "no-collaborator" | "consent-not-confirmed" | "collaborator-not-ready" | "ready";
-              recipientId?: string;
-              recipientPublicKeyJwk?: JsonWebKey;
-              error?: string;
-            };
-
-            if (!response.ok) {
-              throw new Error(sharing.error ?? `Vérification refusée (HTTP ${response.status}).`);
-            }
-
-            // Ignorer une ancienne réponse si l'utilisateur
-            // a changé de projet pendant la requête.
-            if (currentVerification !== verificationNumero || select.value !== selectedProjectId) {
-              return;
-            }
-
-            if (sharing.kind === "no-collaborator") {
-              showAuthStatus("Projet individuel : dépôt chiffré disponible.");
-              return;
-            }
-
-            if (sharing.kind === "consent-not-confirmed") {
-              showAuthStatus("Projet partagé : invitation non encore acceptée.");
-              return;
-            }
-
-            if (sharing.kind === "collaborator-not-ready") {
-              showAuthStatus("Projet partagé : clé RSA du collaborateur absente.");
-              return;
-            }
-
-            if (
-              sharing.kind !== "ready" ||
-              !sharing.recipientId ||
-              !sharing.recipientPublicKeyJwk
-            ) {
-              throw new Error("Réponse de partage incomplète.");
-            }
-
-            // Vérifier que la clé publique du collaborateur
-            // est compatible avec le chiffrement Orélien.
-            const jwk = sharing.recipientPublicKeyJwk;
-
-            if (jwk.kty !== "RSA" || typeof jwk.n !== "string" || jwk.e !== "AQAB") {
-              throw new Error("Clé publique du collaborateur invalide.");
-            }
-
-            const recipientKey = await crypto.subtle.importKey(
-              "jwk",
-              jwk,
-              {
-                name: "RSA-OAEP",
-                hash: "SHA-256",
-              },
-              false,
-              ["wrapKey"]
-            );
-
-            const algorithm = recipientKey.algorithm as RsaHashedKeyAlgorithm;
-
-            if (algorithm.modulusLength !== 3072) {
-              throw new Error("Longueur RSA du collaborateur incompatible.");
-            }
-
-            if (currentVerification !== verificationNumero || select.value !== selectedProjectId) {
-              return;
-            }
-
-            showAuthStatus(
-              "Projet partagé : consentement confirmé. " +
-                "Clé publique RSA du collaborateur prête."
-            );
-          } catch (error: unknown) {
-            if (currentVerification !== verificationNumero || select.value !== selectedProjectId) {
-              return;
-            }
-
-            const message =
-              error instanceof Error ? error.message : "Erreur de vérification du partage.";
-
-            showAuthStatus("Vérification du partage : " + message);
-          }
-        });
+        projectSelect.appendChild(option);
       }
 
-      showAuthStatus(`Compte connecté. ${projects.length} projet(s) accessible(s). ${rsaStatus}`);
+      const projectCount = projectSelect.options.length - 1;
+
+      // Gérer le cas où aucun projet n'est disponible.
+      if (projectCount === 0) {
+        projectSelect.disabled = true;
+        selectionZone.hidden = true;
+
+        projectsMessage.textContent =
+          "Aucun projet existant. " + "Vous pouvez en créer un sur Orélien Web.";
+      } else {
+        projectSelect.disabled = false;
+        selectionZone.hidden = false;
+
+        projectsMessage.textContent = `${projectCount} projet(s) disponible(s).`;
+
+        selectionStatus.textContent =
+          "Sélectionnez le projet auquel rattacher " + "votre prochain manuscrit.";
+      }
+
+      // Changer de projet ne déclenche aucun dépôt,
+      // aucune création SQL et aucune requête d'upload.
+      projectSelect.onchange = () => {
+        const selectedId = projectSelect.value;
+
+        if (!selectedId) {
+          selectionStatus.textContent = "Aucun projet sélectionné.";
+          return;
+        }
+
+        // Récupérer uniquement le nom affiché.
+        // L'identifiant sera utilisé ultérieurement,
+        // lorsque le dépôt sécurisé sera activé.
+        const selectedOption = projectSelect.selectedOptions.item(0);
+
+        const selectedTitle = selectedOption?.textContent ?? "Projet Orélien";
+
+        selectionStatus.textContent =
+          `Projet sélectionné : ${selectedTitle}. ` + "Aucun manuscrit n'a encore été déposé.";
+      };
+
+      // Afficher directement les projets après connexion.
+      afficherModeProjet("existing");
+
+      showAuthStatus(`Compte connecté. ${projectCount} projet(s) accessible(s). ` + rsaStatus);
     }
 
     function delay(ms: number): Promise<void> {

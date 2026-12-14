@@ -384,13 +384,42 @@
           </section>
 
           <section id="existing-project-section" hidden>
-            <div class="thy-empty">
-              Vos projets apparaîtront ici après la connexion à votre compte Thélyson.
+            <!-- Message de chargement ou liste vide -->
+            <p id="word-projects-message" class="thy-help">
+              Connectez-vous pour retrouver vos projets Orélien.
+            </p>
+
+            <!-- Sélecteur alimenté après authentification -->
+            <div id="word-projects-selection" hidden>
+              <label for="word-project-select" class="thy-field-label">
+                Choisir un projet Orélien
+              </label>
+
+              <select id="word-project-select" class="thy-input" disabled>
+                <option value="">Sélectionner un projet</option>
+              </select>
+
+              <p
+                id="word-project-selection-status"
+                class="thy-status"
+                role="status"
+                aria-live="polite"
+              ></p>
             </div>
           </section>
 
-          <button id="check-document" class="thy-primary" type="button">
-            Vérifier mon manuscrit
+          <!-- Lecture du document sans envoi au serveur -->
+          <button id="inspect-document" class="thy-primary" type="button">
+            Vérifier le DOCX (sans envoi)
+          </button>
+
+          <p id="inspect-status" class="thy-status" role="status" aria-live="polite">
+            Enregistrez votre document au format .docx avant la vérification.
+          </p>
+
+          <!-- Le véritable dépôt sera activé au jalon 5.6 -->
+          <button id="check-document" class="thy-primary" type="button" disabled>
+            Dépôt indisponible (en préparation)
           </button>
 
           <p id="status" class="thy-status" role="status" aria-live="polite">
